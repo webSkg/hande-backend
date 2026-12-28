@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!prisma/schema.prisma
+!src/**
+!public/**
+public/uploads
+**/.env*
+**/*.pem
+**/*.key

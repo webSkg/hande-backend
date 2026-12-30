@@ -25,8 +25,12 @@ export function invalidatePublic(section: string) {
   entries.delete(section);
   if (["programs", "events", "causes"].includes(section)) entries.delete("campaigns");
   if (section === "causes") entries.delete("gallery");
+  if (section === "gallery" || section === "causes") entries.delete("gallery-page");
   if (section === "resources") entries.delete("documents");
-  if (section === "team") entries.delete("board");
+  if (section === "team") {
+    entries.delete("board");
+    entries.delete("gen-z");
+  }
 }
 
 // Invalidate only after the handler has completed its writes, including transactions.

@@ -17,6 +17,10 @@
 /.next/
 /out/
 
+# Local-only CSR proposals
+/private/
+/public/uploads/hemt-public-*.webp
+
 # production
 /build
 

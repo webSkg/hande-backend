@@ -1,4 +1,6 @@
+import { getAbout } from "@/lib/about-content";
 import { getCampaigns } from "@/lib/campaigns";
+import { getGalleryPage } from "@/lib/gallery-page";
 import { publicRead } from "@/lib/public-cache";
 import { prisma } from "@/lib/prisma";
 
@@ -9,6 +11,8 @@ const summary = { id: true, title: true, slug: true, description: true } as cons
 // Only return fields the public pages render. Never accept database filters from the client.
 export async function getSiteData(section: string, query: URLSearchParams) {
 
+  if (section === "about") return publicRead("about",getAbout);
+  if (section === "gallery" && query.has("page")) return getGalleryPage(query);
   if (section === "home" || section === "cause-list" || section === "cause-options") {
     const { causes, programs, events } = await getCampaigns();
     if (section === "home") return { total: causes.length, programs, events, causes: causes.slice(0, 6) };
@@ -18,9 +22,14 @@ export async function getSiteData(section: string, query: URLSearchParams) {
 
   // Never retain consent-sensitive stories. Cache list reads only, with no user-defined keys.
   if (section === "success-stories") return readSection(section, query);
-  if (!["causes", "programs", "events", "resources", "documents", "supporters", "team", "gallery"].includes(section)) return null;
-  const key = section === "team" && query.get("group") === "BOARD" ? "board" : section;
-  const rows = await publicRead(key, () => readSection(section, new URLSearchParams(key === "board" ? "group=BOARD" : "")));
+  if (!["causes", "programs", "events", "resources", "documents", "csr-partners", "supporters", "team", "gallery"].includes(section)) return null;
+  if (section === "team") {
+    const requested = query.get("group");
+    const group = requested === "BOARD" || requested === "GEN_Z" ? requested : "TEAM";
+    const key = { TEAM:"team", BOARD:"board", GEN_Z:"gen-z" }[group];
+    return publicRead(key, () => readSection(section, new URLSearchParams({group})));
+  }
+  const rows = await publicRead(section, () => readSection(section, new URLSearchParams()));
   const slug = query.get("slug");
   if (slug === null || !["causes", "programs", "events", "resources"].includes(section)) return rows;
   return rows?.filter((row) => "slug" in row && row.slug === slug) ?? [];
@@ -59,28 +68,38 @@ async function readSection(section: string, query: URLSearchParams) {
         where, orderBy: { startAt: "asc" },
         select: { ...summary, status: true, content: true, location: true, startAt: true, registrationUrl: true },
       });
-    case "resources":
-      return prisma.resource.findMany({
+    case "resources": {
+      const rows = await prisma.resource.findMany({
         where, orderBy: newest,
         select: { id: true, title: true, slug: true, excerpt: true, type: true, content: true, documentUrl: true },
       });
-    case "documents":
-      return prisma.resource.findMany({
+      return rows.map(r=>r.type === "NGO_DOCUMENT" ? {...r,documentUrl:"/api/documents/"+r.id} : r);
+    }
+    case "documents": {
+      const rows = await prisma.resource.findMany({
         where: { ...published, type: "NGO_DOCUMENT", documentUrl: { not: null } },
-        orderBy: newest,
-        select: { id: true, title: true, excerpt: true, documentUrl: true },
+        orderBy: [{sortOrder:"asc"}, newest],
+        select: { id:true, title:true, excerpt:true, category:true, featuredImage:true, updatedAt:true },
+      });
+      return rows.map(row=>({...row,documentUrl:"/api/documents/"+row.id}));
+    }
+    case "csr-partners":
+      return prisma.partner.findMany({
+        where: { isCsr:true, active:true, deletedAt:null },
+        orderBy: [{featured:"desc"},{sortOrder:"asc"},{name:"asc"}],
+        select: {id:true,name:true,logoUrl:true,websiteUrl:true,description:true,featured:true,areas:true,project:true,impact:true},
       });
     case "supporters":
       return prisma.partner.findMany({
-        where: { active: true, deletedAt: null },
+        where: { active: true, isCsr:false, deletedAt: null },
         orderBy: { sortOrder: "asc" },
         select: { id: true, name: true, websiteUrl: true, logoUrl: true },
       });
     case "team":
       return prisma.teamMember.findMany({
-        where: { ...published, group: query.get("group") === "BOARD" ? "BOARD" : "TEAM" },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: { id: true, name: true, role: true, description: true, imageUrl: true },
+        where: { ...published, group: query.get("group") ?? "TEAM" },
+        orderBy: [{ featured:"desc" }, { sortOrder: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, featured:true, socialLinks:true, role: true, description: true, imageUrl: true },
       });
     case "success-stories": {
       const stories = await prisma.successStory.findMany({

@@ -1,26 +1,17 @@
 import { refreshAfter } from "@/lib/public-cache";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { getAdminSession } from "@/lib/admin-auth";
+import { teamMemberSchema } from "@/lib/about-schema";
+import { authorized } from "@/lib/csr-access";
 import { prisma } from "@/lib/prisma";
 
-const teamMemberSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  role: z.string().trim().min(2).max(120),
-  description: z.string().trim().max(1000).default(""),
-  imageUrl: z.string().trim().max(2000).nullable().optional(),
-  group: z.enum(["TEAM", "BOARD"]),
-  sortOrder: z.coerce.number().int().min(0).default(0),
-  publishStatus: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
-});
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 async function handlePut(request: NextRequest, { params }: RouteContext) {
-  if (!await getAdminSession(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!await authorized(request,true)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   const parsed = teamMemberSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Enter a name and role, and check the other fields." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   try {
     return NextResponse.json(await prisma.teamMember.update({ where: { id }, data: parsed.data }));
   } catch {
@@ -29,7 +20,7 @@ async function handlePut(request: NextRequest, { params }: RouteContext) {
 }
 
 async function handleDelete(request: NextRequest, { params }: RouteContext) {
-  if (!await getAdminSession(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!await authorized(request,true)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   try {
     await prisma.teamMember.update({ where: { id }, data: { deletedAt: new Date() } });

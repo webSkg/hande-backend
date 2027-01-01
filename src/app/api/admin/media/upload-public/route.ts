@@ -10,10 +10,11 @@ export async function POST(request: NextRequest) {
   const file = form?.get("file"), use = form?.get("purpose");
   if (!(file instanceof File) || !file.size || file.size > maxUpload) return privateJson({error:"Choose a file up to 10 MB."},400);
   const pdf = file.type === "application/pdf";
-  if ((use === "document" && !pdf) || (pdf && ["logo","thumbnail","profile"].includes(String(use)))) {
+  if ((use === "document" && !pdf) || (pdf && ["logo","thumbnail","profile","poster"].includes(String(use)))) {
     return privateJson({error:"Choose the correct file type for this field."},400);
   }
-  const bytes = await (pdf ? validPdf(file) : optimized(file, use === "logo" ? 512 : use === "thumbnail" ? 640 : use === "profile" ? 1000 : 1920)).catch(()=>null);
+  const width = use === "logo" ? 512 : use === "thumbnail" ? 640 : use === "profile" || use === "poster" ? 1000 : 1920;
+  const bytes = await (pdf ? validPdf(file) : optimized(file, width)).catch(()=>null);
   if (!bytes) return privateJson({error:"Choose a valid PDF, JPG, PNG or WebP. Active PDF content is not supported."},400);
   try {
     if (use === "document") {

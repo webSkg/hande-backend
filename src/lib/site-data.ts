@@ -1,5 +1,6 @@
 import { getAbout } from "@/lib/about-content";
 import { getCampaigns } from "@/lib/campaigns";
+import { publicNotification } from "@/lib/home-notification";
 import { getGalleryPage } from "@/lib/gallery-page";
 import { publicRead } from "@/lib/public-cache";
 import { prisma } from "@/lib/prisma";
@@ -13,9 +14,13 @@ export async function getSiteData(section: string, query: URLSearchParams) {
 
   if (section === "about") return publicRead("about",getAbout);
   if (section === "gallery" && query.has("page")) return getGalleryPage(query);
-  if (section === "home" || section === "cause-list" || section === "cause-options") {
-    const { causes, programs, events } = await getCampaigns();
-    if (section === "home") return { total: causes.length, programs, events, causes: causes.slice(0, 6) };
+  if (section === "home" || section === "notification" || section === "cause-list" || section === "cause-options") {
+    const { causes, programs, events, notification } = await getCampaigns();
+    if (section === "notification") return { notification: publicNotification(notification) };
+    if (section === "home") return {
+      total: causes.length, programs, events, causes: causes.slice(0, 6),
+      notification: publicNotification(notification),
+    };
     if (section === "cause-options") return causes.map(({ id, title }) => ({ id, title }));
     return causes.map(({ id, title, slug, description }) => ({ id, title, slug, description }));
   }

@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { publicRead } from "@/lib/public-cache";
+import { notificationKey } from "@/lib/home-notification";
 
 type Card = {
   id: string; title: string; slug: string; description: string; featuredImage: string | null;
   status: string; targetAmount: string; raisedAmount: number;
 };
-type Campaigns = { programs: number; events: number; causes: Card[] };
+type Campaigns = { programs: number; events: number; causes: Card[]; notification: unknown };
 
 // One PostgreSQL round trip for the public counters, cards and all paid amounts.
 // The donation picker and campaign directory reuse the same published snapshot.
@@ -13,6 +14,7 @@ export function getCampaigns() {
   return publicRead("campaigns", async () => {
     const [snapshot] = await prisma.$queryRaw<Campaigns[]>`
       SELECT
+        (SELECT "value" FROM "SiteSetting" WHERE "key" = ${notificationKey}) AS notification,
         (SELECT count(*)::int FROM "Program"
          WHERE "publishStatus" = 'PUBLISHED' AND "deletedAt" IS NULL) AS programs,
         (SELECT count(*)::int FROM "Event"
